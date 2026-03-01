@@ -1,0 +1,192 @@
+<!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Global Touch Counter</title>
+  <style>
+    html,body{
+      height:100%;
+      margin:0;
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;
+      background:linear-gradient(180deg,#071021 0%, #081123 100%);
+      color:#e6eef8;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+    }.wrap{
+  width:100%;
+  max-width:900px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:26px;
+  padding:20px;
+  text-align:center;
+}
+
+.arabic{
+  font-size:28px;
+  direction:rtl;
+  font-weight:600;
+  line-height:1.2;
+}
+
+.translit{
+  font-size:14px;
+  opacity:.9;
+  margin-top:6px;
+}
+
+.touch-btn{
+  width:240px;
+  height:240px;
+  border-radius:50%;
+  background:linear-gradient(180deg,#0b1220,#0a1830);
+  border:6px solid rgba(255,255,255,0.05);
+  box-shadow:0 10px 40px rgba(0,0,0,.6);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  position:relative;
+  overflow:hidden;
+  user-select:none;
+}
+
+.touch-btn:active{transform:scale(.98)}
+
+.btn-label{
+  font-size:16px;
+  opacity:.85;
+}
+
+.btn-count{
+  font-size:38px;
+  font-weight:800;
+  margin-top:6px;
+}
+
+.small-note{
+  font-size:12px;
+  opacity:.75;
+}
+
+.below{
+  font-size:14px;
+  opacity:.95;
+  max-width:800px;
+}
+
+/* ripple */
+.ripple{
+  position:absolute;
+  border-radius:50%;
+  transform:scale(0);
+  animation:ripple 700ms linear;
+  background:rgba(125,211,252,0.15);
+  pointer-events:none;
+}
+
+@keyframes ripple{
+  to{transform:scale(4);opacity:0}
+}
+
+@media(max-width:480px){
+  .touch-btn{width:180px;height:180px}
+  .btn-count{font-size:28px}
+  .arabic{font-size:20px}
+}
+
+  </style>
+</head>
+<body><div class="wrap">  <div>
+    <div class="arabic">اَمَّنْ یُّجِیْبُ الْمُضْطَرَّ اِذَا دَعَاهُ وَ یَكْشِفُ السُّوْٓءَ</div>
+    <div class="translit">Ammai Yujeebul Muztarra Izha Daa'u wa Yakhshiffasoo</div>
+  </div>  <!-- TOUCH BUTTON WITH GLOBAL COUNT INSIDE -->  <div id="touchBtn" class="touch-btn">
+      <div class="btn-label">Global Count</div>
+      <div id="globalTotal" class="btn-count">0</div>
+  </div>  <div id="localCountText" class="small-note">You tapped: 0 times (this session)</div>  <div class="below">
+    Please recite the above Zikr as much as possible, for the Victory of Iran and for long live supreme Leader Ayatollah Seyyed Imam Ali Khamenei.
+  </div></div><!-- Firebase --><script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script><script>
+
+const firebaseConfig = {
+  apiKey: "REPLACE_WITH_YOUR_API_KEY",
+  authDomain: "REPLACE_WITH_PROJECT.firebaseapp.com",
+  databaseURL: "https://REPLACE_WITH_PROJECT-default-rtdb.firebaseio.com",
+  projectId: "REPLACE_WITH_PROJECT",
+  storageBucket: "REPLACE_WITH_PROJECT.appspot.com",
+  messagingSenderId: "SENDER_ID",
+  appId: "APP_ID"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const totalRef = db.ref('globalTouchCount/value');
+
+const globalTotalEl = document.getElementById('globalTotal');
+const touchBtn = document.getElementById('touchBtn');
+const localCountText = document.getElementById('localCountText');
+
+let localCount = Number(sessionStorage.getItem('localTouchCount') || 0);
+localCountText.textContent = `You tapped: ${localCount} times (this session)`;
+
+// LIVE UPDATE INSIDE BUTTON ONLY
+totalRef.on('value', snapshot => {
+  const val = snapshot.val() || 0;
+  globalTotalEl.textContent = val;
+});
+
+function spawnRipple(e){
+  const r = document.createElement('span');
+  r.className='ripple';
+  const rect = touchBtn.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height);
+  r.style.width=r.style.height=size+'px';
+  const x=(e.touches?e.touches[0].clientX:e.clientX)-rect.left-size/2;
+  const y=(e.touches?e.touches[0].clientY:e.clientY)-rect.top-size/2;
+  r.style.left=x+'px';
+  r.style.top=y+'px';
+  touchBtn.appendChild(r);
+  setTimeout(()=>r.remove(),700);
+}
+
+function incrementGlobal(){
+  totalRef.transaction(current => (current||0)+1, (err, committed)=>{
+    if(committed){
+      localCount++;
+      sessionStorage.setItem('localTouchCount',localCount);
+      localCountText.textContent=`You tapped: ${localCount} times (this session)`;
+    }
+  });
+}
+
+// TOUCH + CLICK
+touchBtn.addEventListener('touchstart', e=>{e.preventDefault();spawnRipple(e);incrementGlobal();},{passive:false});
+touchBtn.addEventListener('mousedown', e=>{e.preventDefault();spawnRipple(e);incrementGlobal();});
+
+// KEYBOARD SUPPORT
+touchBtn.tabIndex=0;
+touchBtn.addEventListener('keydown',e=>{
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();incrementGlobal();}
+});
+
+// INIT VALUE IF EMPTY
+totalRef.once('value').then(snap=>{
+  if(!snap.exists()) totalRef.set(0);
+});
+
+</script></body>
+</html>
+    </div>
+    <div class="circle" style="width: 80px; height: 80px; margin: 10px; border-radius: 50%; background: radial-gradient(circle, #a0d1ff, #007acc); animation: bounce 2s infinite; animation-delay: 0.5s;">&nbsp;
+    </div>
+    <div class="circle" style="width: 80px; height: 80px; margin: 10px; border-radius: 50%; background: radial-gradient(circle, #caffb9, #32cd32); animation: bounce 2s infinite; animation-delay: 1s;">&nbsp;
+    </div>
+    <p class="footer" style="margin-top: 20px; font-size: 18px; color: #333; text-align: center;">This example was <strong style="color:#007acc; font-weight:bold">created by AI</strong>. Enjoy!
+    </p>
+  </body>
+</html>
